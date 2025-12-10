@@ -6,6 +6,8 @@ This script generates presentation slides or slide visuals using AI:
 - full_slide mode: Generate complete slides with title, content, and visuals (for PDF workflow)
 - visual_only mode: Generate just images/figures to place on slides (for PPT workflow)
 
+Supports attaching reference images for context (e.g., "create a slide about this chart").
+
 Uses smart iterative refinement:
 1. Generate initial image with Nano Banana Pro
 2. Quality review using Gemini 3 Pro
@@ -22,6 +24,9 @@ Usage:
     
     # Visual only for PPT workflow
     python generate_slide_image_ai.py "Neural network architecture diagram" -o figure.png --visual-only
+    
+    # With reference images attached
+    python generate_slide_image_ai.py "Create a slide explaining this chart" -o slide.png --attach chart.png --attach logo.png
 """
 
 import argparse
@@ -297,14 +302,45 @@ STYLE:
         base64_data = base64.b64encode(image_data).decode("utf-8")
         return f"data:{mime_type};base64,{base64_data}"
     
-    def generate_image(self, prompt: str) -> Optional[bytes]:
-        """Generate an image using Nano Banana Pro."""
+    def generate_image(self, prompt: str, attachments: Optional[List[str]] = None) -> Optional[bytes]:
+        """
+        Generate an image using Nano Banana Pro.
+        
+        Args:
+            prompt: Text description of the image to generate
+            attachments: Optional list of image file paths to attach as context
+            
+        Returns:
+            Image bytes or None if generation failed
+        """
         self._last_error = None
+        
+        # Build content with text and optional image attachments
+        content = []
+        
+        # Add text prompt
+        content.append({
+            "type": "text",
+            "text": prompt
+        })
+        
+        # Add attached images as context
+        if attachments:
+            for img_path in attachments:
+                try:
+                    img_data_url = self._image_to_base64(img_path)
+                    content.append({
+                        "type": "image_url",
+                        "image_url": {"url": img_data_url}
+                    })
+                    self._log(f"Attached image: {img_path}")
+                except Exception as e:
+                    self._log(f"Warning: Could not attach {img_path}: {e}")
         
         messages = [
             {
                 "role": "user",
-                "content": prompt
+                "content": content if attachments else prompt
             }
         ]
         
@@ -475,7 +511,8 @@ Generate an improved version that addresses all the critique points."""
     
     def generate_slide(self, user_prompt: str, output_path: str,
                       visual_only: bool = False,
-                      iterations: int = 2) -> Dict[str, Any]:
+                      iterations: int = 2,
+                      attachments: Optional[List[str]] = None) -> Dict[str, Any]:
         """
         Generate a slide image or visual with iterative refinement.
         
@@ -484,6 +521,7 @@ Generate an improved version that addresses all the critique points."""
             output_path: Path to save final image
             visual_only: If True, generate just the visual (for PPT workflow)
             iterations: Maximum refinement iterations (default: 2)
+            attachments: Optional list of image file paths to attach as context
             
         Returns:
             Dictionary with generation results and metadata
@@ -502,6 +540,7 @@ Generate an improved version that addresses all the critique points."""
             "user_prompt": user_prompt,
             "mode": mode,
             "quality_threshold": self.QUALITY_THRESHOLD,
+            "attachments": attachments or [],
             "iterations": [],
             "final_image": None,
             "final_score": 0.0,
@@ -520,6 +559,10 @@ Generate a high-quality {'visual/figure' if visual_only else 'presentation slide
         print(f"{'='*60}")
         print(f"Description: {user_prompt[:100]}{'...' if len(user_prompt) > 100 else ''}")
         print(f"Mode: {mode}")
+        if attachments:
+            print(f"Attachments: {len(attachments)} image(s)")
+            for att in attachments:
+                print(f"  - {att}")
         print(f"Quality Threshold: {self.QUALITY_THRESHOLD}/10")
         print(f"Max Iterations: {iterations}")
         print(f"Output: {output_path}")
@@ -530,7 +573,7 @@ Generate a high-quality {'visual/figure' if visual_only else 'presentation slide
             print("-" * 40)
             
             print(f"Generating image with Nano Banana Pro...")
-            image_data = self.generate_image(current_prompt)
+            image_data = self.generate_image(current_prompt, attachments=attachments)
             
             if not image_data:
                 error_msg = self._last_error or 'Image generation failed'
@@ -619,6 +662,10 @@ Examples:
   # Generate just a visual/figure (for PPT workflow)
   python generate_slide_image_ai.py "Neural network architecture diagram with input, hidden, and output layers" -o figure.png --visual-only
   
+  # With reference images attached (Nano Banana Pro will see these)
+  python generate_slide_image_ai.py "Create a slide explaining this chart with key insights" -o slide.png --attach chart.png
+  python generate_slide_image_ai.py "Combine these images into a comparison slide" -o compare.png --attach before.png --attach after.png
+  
   # With custom iterations
   python generate_slide_image_ai.py "Title slide for AI Conference 2025" -o title.png --iterations 2
   
@@ -632,6 +679,8 @@ Environment:
     
     parser.add_argument("prompt", help="Description of the slide or visual to generate")
     parser.add_argument("-o", "--output", required=True, help="Output image path")
+    parser.add_argument("--attach", action="append", dest="attachments", metavar="IMAGE",
+                       help="Attach image file(s) as context for generation (can use multiple times)")
     parser.add_argument("--visual-only", action="store_true",
                        help="Generate just the visual/figure (for PPT workflow)")
     parser.add_argument("--iterations", type=int, default=2,
@@ -652,13 +701,21 @@ Environment:
         print("Error: Iterations must be between 1 and 2")
         sys.exit(1)
     
+    # Validate attachments exist
+    if args.attachments:
+        for att in args.attachments:
+            if not Path(att).exists():
+                print(f"Error: Attachment file not found: {att}")
+                sys.exit(1)
+    
     try:
         generator = SlideImageGenerator(api_key=api_key, verbose=args.verbose)
         results = generator.generate_slide(
             user_prompt=args.prompt,
             output_path=args.output,
             visual_only=args.visual_only,
-            iterations=args.iterations
+            iterations=args.iterations,
+            attachments=args.attachments
         )
         
         if results["success"]:
