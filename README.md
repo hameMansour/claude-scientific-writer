@@ -523,3 +523,31 @@ Include your OS, version and reproduction steps when reporting bugs.
 ## License
 [![License-MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 > Watch the repo to receive release notifications.
+
+
+## CORS
+
+claude-scientific-writer supports configurable CORS — **do not use `*` in production**.
+
+### Safe Default (dev only)
+```yaml
+repo:
+  cors:
+    allowed-origins: "*"  # OK for local dev only
+```
+
+### Production
+```yaml
+repo:
+  cors:
+    allowed-origins:
+      - https://claude-scientific-writer.example.com
+      - https://admin.claude-scientific-writer.example.com
+    allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
+    allowed-headers: Authorization,Content-Type,X-Request-ID
+    allow-credentials: true
+    max-age: 3600
+```
+
+### Preflight
+`OPTIONS` requests return `204 No Content` with CORS headers — no controller needed.
