@@ -515,3 +515,11 @@ We're excited to meet you! 🚀
 If you find this project helpful for your research or work, please consider giving it a star on GitHub! It helps others discover the tool and motivates continued development. Thank you! 🙏
 
 ![GitHub stars](https://img.shields.io/github/stars/K-Dense-AI/claude-scientific-writer?style=social)
+
+
+## Troubleshooting
+Review the documentation and existing issues before opening a bug report.
+Include your OS, version and reproduction steps when reporting bugs.
+## License
+[![License-MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+> Watch the repo to receive release notifications.
